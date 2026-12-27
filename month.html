@@ -75,8 +75,11 @@ button:focus-visible,a:focus-visible,.day:focus-visible{outline:2px solid var(--
 .ev small{display:none;font-size:9px;opacity:.85}
 .col.sel .ev small{display:inline;margin-left:6px;white-space:nowrap}
 .ev.tt{background:var(--tt);color:var(--tt-fg)}
-.ev.sl{background:var(--sleep);color:var(--sleep-fg);left:0;right:0;border-radius:0;box-shadow:none;display:flex;align-items:flex-start;justify-content:center;font-size:8.5px;font-variant-numeric:tabular-nums;padding:3px 0;white-space:nowrap}
-.col.sel .ev.sl{font-size:10px;padding:7px 0}
+.ev.sl{background:var(--sleep);color:var(--sleep-fg);left:0;right:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-size:8.5px;line-height:10px;font-variant-numeric:tabular-nums;padding:1px 0 2px;white-space:nowrap}
+.ev.sl span:nth-child(2){font-weight:700}
+.ev.sl span[hidden]{display:none}
+.col.sel .ev.sl{font-size:10px;line-height:12px;padding:2px 0 3px}
+.col.sel .ev.sl span:nth-child(2){font-size:12px}
 .now{position:absolute;left:0;right:0;height:2px;background:var(--now);pointer-events:none;z-index:2}
 .anim .wk,.anim .day,.anim .chip,.anim .col,.anim .ev,.anim .hl,.anim .hr,.anim .night,.anim .nb,.anim .wb,.anim .pd,.anim .in,.anim .tl,.anim .now{transition:top .34s,left .34s,width .34s,height .34s,opacity .24s;transition-timing-function:cubic-bezier(.25,.9,.3,1)}
 #sheet{position:fixed;left:0;right:0;bottom:0;max-width:1100px;margin:0 auto;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);transform:translateY(110%);visibility:hidden;transition:transform .24s,visibility .24s;z-index:9}
@@ -105,8 +108,8 @@ button:focus-visible,a:focus-visible,.day:focus-visible{outline:2px solid var(--
 <script>
 // 月の表と、日付を押すと開く週の見本。データの取り方と予定の読み方は index.html と同じ（見本なので写してある）
 const W = ['日','月','火','水','木','金','土'];
-const NIGHT = [0,1,2,3,4,5,23];          // ふだん寝ている時間（時）。畳む
-const FOLD_AM = 28, FOLD_PM = 14;        // 畳んだときの高さ
+const NIGHT = [0,1,2,3,4,23];            // ふだん寝ている時間（時）。畳む
+const FOLD_AM = 32, FOLD_PM = 14;        // 畳んだときの高さ
 const GUT = 34, MINI = 37, MIN_H = 26;   // 時刻の欄の幅、縮んだ週の高さ、1 時間の最小の高さ
 const store = { get(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch (e) {} } };
 const $ = id => document.getElementById(id);
@@ -165,9 +168,13 @@ function digest(data){
     const last = new Date(+e - 1);
     for (let d = add(s,0); d <= last; d = add(d,1)) {
       const a = Math.max(0,(s-d)/6e4), b = Math.min(1440,(e-d)/6e4), k = ymd(d);
-      if (ev.cal === '睡眠') day(k).sleep.push({ s:a, e:b, total: (e-d)/6e4 <= 1440 ? (e-s)/6e4 : null, from:s, to:e });
-      else day(k).timed.push({ s:a, e:b, title:ev.title, cal:ev.cal, cls, cont:a === 0 && s < d });
+      day(k).timed.push({ s:a, e:b, title:ev.title, cal:ev.cal, cls, cont:a === 0 && s < d });
     }
+  });
+  // 睡眠は起きた日に出す
+  (data.sleep||[]).forEach(x => {
+    const from = new Date(x.start), to = new Date(x.end), d = add(to,0);
+    day(ymd(d)).sleep.push({ s:Math.max(0,(from-d)/6e4), e:(to-d)/6e4, min:x.min, from, to });
   });
   // 授業: 祝日・考査などの日・長い休みは出さない
   const first = parse(data.start);
@@ -260,7 +267,7 @@ function layout(box){
 function buildTime(row){
   const tl = el('tl'), box = el('in'); tl.append(box); tl.box = box; tl.items = [];
   const at = (e,s,en,min) => { tl.items.push({ e, s, en, min }); return e; };
-  tl.nbs = [[0,360],[1380,1440]].map(([a,b]) => { const e = at(el('nb'),a,b); box.append(e); return e; });
+  tl.nbs = [[0,300],[1380,1440]].map(([a,b]) => { const e = at(el('nb'),a,b); box.append(e); return e; });
   for (let h = 1; h < 24; h++) { const l = at(el('hl'), h*60, h*60, 1); l.h = h; box.append(l); }
   tl.cols = row.dates.map((d,i) => {
     const c = el('col'), o = row.D.days[row.keys[i]] || { timed:[], sleep:[], periods:[] };
@@ -272,8 +279,8 @@ function buildTime(row){
     };
     if (o.work && o.periods.length) c.append(at(el('wb'), 510, o.work));
     o.sleep.forEach(s => {
-      const e = at(el('ev sl'), s.s, s.e); e.sleep = s; c.append(e);
-      e.onclick = ev => { if (ymd(sel) !== row.keys[i]) return; ev.stopPropagation(); const f = t => (t.getMonth()+1)+'/'+t.getDate()+' '+t.getHours()+':'+p2(t.getMinutes()); sheet('睡眠 '+dur((s.to-s.from)/6e4), d, f(s.from)+'〜'+f(s.to)); };
+      const e = at(el('ev sl'), s.s, s.e); e.sleep = s; ['b1','b2','b3'].forEach(() => e.append(document.createElement('span'))); c.append(e);
+      e.onclick = ev => { if (ymd(sel) !== row.keys[i]) return; ev.stopPropagation(); const f = t => (t.getMonth()+1)+'/'+t.getDate()+' '+t.getHours()+':'+p2(t.getMinutes()); sheet('睡眠 '+dur(s.min), d, f(s.from)+'〜'+f(s.to)); };
     });
     (o.periods||[]).forEach(p => { if (/^\d/.test(p.name)) c.append(at(el('pd', p.name), p.s, p.e)); });
     o.timed.forEach(t => {
@@ -286,7 +293,7 @@ function buildTime(row){
   });
   for (let h = 1; h < 24; h++) { const l = at(el('hr', h+':00'), h*60, h*60, 10); l.h = h; box.append(l); }
   tl.night = document.createElement('button'); tl.night.className = 'night'; tl.night.onclick = () => { nightOpen = !nightOpen; layout(cur); };
-  box.append(at(tl.night, 0, 360));
+  box.append(at(tl.night, 0, 300));
   row.append(tl); row.tl = tl;
   // 先に閉じた形で置いてから開く
   tl.style.top = row.clientHeight+'px'; tl.style.height = '0px';
@@ -297,7 +304,7 @@ function layTime(row, h, top, si){
   const tl = row.tl, o = row.D.days[row.keys[si]] || { timed:[] }, x = row.x, H = h - top;
   // 1 時間ごとの高さ。寝ている時間は畳み、押した日の予定がある時間だけ開く
   const open = [...Array(24)].map((_,i) => nightOpen || !NIGHT.includes(i) || o.timed.some(t => t.s < i*60+60 && t.e > i*60));
-  const shut = i => i < 12 ? FOLD_AM/6 : FOLD_PM;
+  const shut = i => i < 12 ? FOLD_AM/5 : FOLD_PM;
   const closed = open.reduce((a,v,i) => a + (v ? 0 : shut(i)), 0), hh = Math.max(MIN_H, (H-closed-2)/open.filter(Boolean).length);
   const y = [0]; open.forEach((v,i) => y.push(y[i] + (v ? hh : shut(i))));
   const Y = m => { const i = Math.min(23, Math.floor(m/60)); return y[i] + (y[i+1]-y[i])*(m-i*60)/60; };
@@ -306,13 +313,19 @@ function layTime(row, h, top, si){
     tl.style.top = top+'px'; tl.style.height = H+'px'; tl.box.style.height = y[24]+'px';
     tl.cols.forEach((c,j) => { c.style.left = x[j]+'px'; c.style.width = (x[j+1]-x[j])+'px'; c.classList.toggle('sel', j === si); });
     tl.items.forEach(({ e, s, en, min }) => {
+      // 夜の睡眠の帯は、畳んでいる間は上の端から起きた時刻まで。長さは起きた時刻だけで決まる
+      if (e.sleep && s < 600 && !open.slice(0,5).some(Boolean)) s = 0;
       e.style.top = Y(s)+'px'; e.style.height = Math.max(min||0, Y(en)-Y(s)-(e.t ? 1 : 0))+'px';
       if (e.t) { const j = tl.cols.indexOf(e.parentNode), w = x[j+1]-x[j]-1, l = j === si && w > 60 && row.D.days[row.keys[j]].periods.length ? 12 : 0, u = (w-l-1)/e.t.of; e.style.left = (l+u*e.t.lane)+'px'; e.style.width = (u-1)+'px'; e.lastChild.style.display = j === si && (u > 170 || Y(en)-Y(s) > 32) ? '' : 'none'; }
-      if (e.sleep) { const j = tl.cols.indexOf(e.parentNode), n = e.sleep.total; e.textContent = n && Y(en)-Y(s) > 12 ? (j === si ? '睡眠 '+dur(n) : hm(n)) : ''; }
+      if (e.sleep) {
+        const wide = tl.cols.indexOf(e.parentNode) === si, h = Y(en)-Y(s), m = Math.round(e.sleep.min), [p,q,r] = e.children, t = d => d.getHours()+':'+p2(d.getMinutes());
+        p.textContent = t(e.sleep.from)+(wide ? ' に寝た' : ''); q.textContent = wide ? dur(m) : Math.floor(m/60)+'h'+p2(m%60); r.textContent = t(e.sleep.to)+(wide ? ' に起きた' : '');
+        p.hidden = r.hidden = h < (wide ? 40 : 30); q.hidden = h < 11;
+      }
       if (e.h) { e.style.opacity = open[e.h] ? 1 : 0; if (e.className === 'hr') e.style.marginTop = '-5px'; }
     });
-    const all = open.slice(0,6).every(Boolean);
-    tl.night.textContent = nightOpen ? '畳む' : all ? '' : '0–6時'; tl.night.style.opacity = !nightOpen && open.slice(0,6).some(Boolean) ? 0 : 1;
+    const all = open.slice(0,5).every(Boolean);
+    tl.night.textContent = nightOpen ? '畳む' : all ? '' : '0–5時'; tl.night.style.opacity = !nightOpen && open.slice(0,5).some(Boolean) ? 0 : 1;
     tl.night.style.height = (nightOpen ? 20 : FOLD_AM-6)+'px'; tl.night.setAttribute('aria-label', nightOpen ? '寝ている時間を畳む' : '寝ている時間を開く');
   };
   if (tl.fresh) { tl.fresh = false; const a = $('view').classList.contains('anim'); if (a) $('view').classList.remove('anim'); const t = tl.style.top; lay(); tl.style.top = t; tl.style.height = '0px'; if (a) { void tl.offsetHeight; $('view').classList.add('anim'); } }
@@ -402,7 +415,7 @@ async function load(){
 }
 // 見本のデータ。どれも一般的な例
 function sample(m){
-  const g = grid(m), T = today(), events = [], Y = m.getFullYear(), M = m.getMonth();
+  const g = grid(m), T = today(), events = [], sleep = [], Y = m.getFullYear(), M = m.getMonth();
   const iso = (d,min) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, min).toISOString();
   const all = (cal,t,a,b) => events.push({ cal, title:t, allDay:true, start:ymd(new Date(Y,M,a)), end:ymd(new Date(Y,M,(b||a)+1)) });
   const at = (cal,t,a,s,e) => events.push({ cal, title:t, allDay:false, start:iso(new Date(Y,M,a),s), end:iso(new Date(Y,M,a),e) });
@@ -410,11 +423,11 @@ function sample(m){
   all('祝日','祝日の例',11); all('個人','旅行',19,21); if (M === 11) all('学校','冬休み',25,31); if (M === 0) all('学校','冬休み',1,7);
   at('個人','歯医者',5,600,660); at('個人','ジム',10,1200,1290); at('個人','ジム',17,1200,1290); at('個人','ジム',24,1200,1290);
   at('個人','早い電車',19,310,420); at('個人','夜の配信',26,1350,1470); at('学校','来客',15,960,1020); at('個人','買い物',27,840,930); at('個人','友だちと食事',27,1110,1260); at('学校','部活の大会',13,540,900); at('個人','映画',29,1080,1230); at('個人','掃除',29,600,690); at('個人','朝の散歩',30,330,390);
-  for (let i = 0; i < g.n*7; i++) { const d = add(g.s,i); if (d > T) break; const r = (d.getDate()*37 + d.getMonth()*11) % 100; events.push({ cal:'睡眠', title:'睡眠', allDay:false, start:iso(add(d,-1), 1390+r*1.1), end:iso(d, 355+(r*7%60)) }); }
+  for (let i = 0; i < g.n*7; i++) { const d = add(g.s,i); if (d > T) break; const r = (d.getDate()*37 + d.getMonth()*11) % 100; const a = d.getDate() === 19 ? 1330 : 1390+r*1.1, b = d.getDate() === 19 ? 285 : 330+(r*7%100); sleep.push({ start:iso(add(d,-1), a), end:iso(d, b), min:Math.round(1440-a+b-10-r%20) }); }
   const ex = { 1:['8:50','9:40'], 2:['9:55','10:45'], 3:['11:00','11:50'], 4:['12:05','12:55'] };
   const periods = [['朝','8:30','8:50'],['1','8:50','9:40'],['2','9:50','10:40'],['3','10:50','11:40'],['4','11:50','12:40'],['昼','12:40','13:25'],['5','13:25','14:15'],['6','14:25','15:15'],['放課後','15:15','']].map(([name,start,end]) => ({ name, start, end, alt: ex[name] ? { '考査':{ start:ex[name][0], end:ex[name][1] } } : undefined }));
   const timetable = [[1,'1','31','美術1'],[1,'3','32','美術1'],[1,'6','選択3美','美術'],[2,'2','21','美術1'],[2,'5','選択1e','eスポーツ'],[3,'1','33','美術1'],[3,'4','21','美術1'],[4,'2','選択3美','美術'],[4,'5','31','美術1'],[5,'3','21','美術1'],[5,'4','33','美術1']].map(([day,period,cls,subject]) => ({ day, period, cls, subject }));
-  return { start:ymd(g.s), days:g.n*7, periods, timetable, meetings:[{ name:'職員会議', start:'16:00', end:'17:00' }], events };
+  return { start:ymd(g.s), days:g.n*7, periods, timetable, meetings:[{ name:'職員会議', start:'16:00', end:'17:00' }], events, sleep };
 }
 
 $('dow').innerHTML = W.map(w => '<span>'+w+'</span>').join('');
